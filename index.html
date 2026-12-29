@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Innenwetter</title>
 <meta name="claude:search" content="Innenwetter is a German mental health companion with a daily mood diary, statistics over months, help guides for diagnoses, a crisis plan and calming exercises. You check in by choosing how full a circle is, then see charts and a calendar. Calm white, grey and black design for phone and computer. A mood tracker or Stimmungstagebuch.">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
-<body>
+<body class="locked">
+<div id="gate" class="gate"></div>
 <nav class="nav" aria-label="Bereiche">
   <a class="brand" href="#heute"><i></i>Innenwetter</a>
   <a data-nav="heute" href="#heute"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M4 13.5h16"/></svg>Heute</a>
@@ -23,7 +24,10 @@
   <div class="page">
     <header class="top">
       <a class="brand" href="#heute"><i></i>Innenwetter</a>
-      <button type="button" class="help-btn" data-act="help">Hilfe</button>
+      <div class="top-actions">
+        <button type="button" class="btn small" data-act="lock">Sperren</button>
+        <button type="button" class="help-btn" data-act="help">Hilfe</button>
+      </div>
     </header>
     <p class="banner" id="banner" role="status" hidden></p>
     <main id="main"></main>
@@ -41,15 +45,18 @@
   </ul>
   <h2>Mein Krisenplan</h2>
   <div id="help-plan"></div>
-  <p class="row"><a class="btn" href="#krisenplan">Krisenplan bearbeiten</a><a class="btn" href="#uebung-atmen">Ruhig atmen</a><button type="button" class="btn primary" data-act="help-close">Schliessen</button></p>
+  <p class="row"><a class="btn member-only" href="#krisenplan">Krisenplan bearbeiten</a><a class="btn member-only" href="#uebung-atmen">Ruhig atmen</a><button type="button" class="btn primary" data-act="help-close">Schliessen</button></p>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript><p>Innenwetter braucht JavaScript. Hilfe in Krisen: 143 oder 144.</p></noscript>
 
-<script src="content.js"></script>
-<script src="charts.js"></script>
-<script src="store.js"></script>
-<script src="app.js"></script>
+<script src="content.js?v=2"></script>
+<script src="charts.js?v=2"></script>
+<script src="vault.js?v=2"></script>
+<script src="store.js?v=2"></script>
+<script src="auth.js?v=2"></script>
+<script src="fx.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

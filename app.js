@@ -14,18 +14,19 @@
     date: D.today(),
     drafts: {},                 // Datum -> noch nicht gespeicherter Eintrag
     forms: {},                  // Feld-ID -> getippter, noch nicht gespeicherter Text
-    range: ls.get("innenwetter.range") || 30,
+    range: [30, 90, 365].includes(ls.get("innenwetter.range")) ? ls.get("innenwetter.range") : 30,
     cal: null,
     demo: null,
     table: false,
     justSaved: false,
+    pendingImport: null,        // Sicherung, die noch auf ihr Passwort wartet
     step: 0, ground: 0
   };
   const timers = new Set();
   const stopTimers = () => { timers.forEach(clearInterval); timers.forEach(clearTimeout); timers.clear(); };
 
   const moodLabel = v => (C.moods.find(m => m.v === v) || {}).label || "";
-  const label = (list, id) => (list.find(x => x[0] === id) || [id, id])[1];
+  const label = (list, id) => (list.find(x => x[0] === id) || [id, esc(id)])[1];
   const route = () => (location.hash.replace(/^#/, "") || "heute");
   const P = () => Store.profile;
   const myGuides = () => C.diagnoses.filter(d => P().diagnoses.includes(d.id));
@@ -39,11 +40,11 @@
   }
   function keepDraft(d) {
     state.drafts[d.date] = d;
-    ls.set("innenwetter.drafts", state.drafts);
+    Store.saveDrafts(state.drafts);
   }
   function dropDraft(date) {
     delete state.drafts[date];
-    ls.set("innenwetter.drafts", state.drafts);
+    Store.saveDrafts(state.drafts);
   }
 
   /* ---------- Bausteine ---------- */
@@ -139,7 +140,7 @@
       <p>Du musst das nicht allein tragen. Bei <strong>143</strong> (Dargebotene Hand) hört dir jederzeit jemand zu. Bist du in Gefahr, ruf <strong>144</strong>.</p>
       <div class="row"><button type="button" class="btn danger" data-act="help">Hilfe anzeigen</button><a class="btn quiet" href="#uebung-atmen">Ruhig atmen</a></div>
     </section>`;
-    if (state.justSaved) return `<section class="card saved"><h2>Gespeichert</h2><p>Gut, dass du hingeschaut hast.</p></section>`;
+    if (state.justSaved) return `<section class="card saved"><h2><svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.500"/></svg>Gespeichert</h2><p>Gut, dass du hingeschaut hast.</p></section>`;
     return "";
   }
 
@@ -467,11 +468,15 @@
 
   /* ---------- Mehr ---------- */
   const storageText = () => ({
-    cloud: "Deine Einträge werden online in deinem Claude-Konto gespeichert, in einem privaten Bereich dieser Seite. So hast du sie auf Handy und Computer. Teilst du den Link, sieht die andere Person ein eigenes, leeres Tagebuch.",
-    local: "Deine Einträge bleiben nur in diesem Browser auf diesem Gerät. Löschst du die Browserdaten, sind sie weg. Sichere sie ab und zu.",
+    cloud: "Deine Einträge liegen verschlüsselt in deinem Claude-Konto, in einem privaten Bereich dieser Seite. So hast du sie auf Handy und Computer.",
+    local: "Deine Einträge liegen verschlüsselt und nur in diesem Browser auf diesem Gerät. Löschst du die Browserdaten, sind sie weg. Sichere sie ab und zu.",
     memory: "Dieser Browser kann nichts speichern. Deine Einträge gehen beim Schliessen verloren.",
     loading: "Der Speicher wird geladen."
   })[Store.mode];
+
+  const LOCK_CHOICES = [5, 15, 30];
+  const lockMinutes = () => LOCK_CHOICES.includes(ls.get("innenwetter.lock")) ? ls.get("innenwetter.lock") : 5;
+  const secretField = (id, text, auto) => `<label for="${id}">${text}</label><input id="${id}" type="password" data-secret autocomplete="${auto}" maxlength="200">`;
 
   function viewMehr() {
     const theme = ls.get("innenwetter.theme") || "system";
@@ -486,10 +491,30 @@
       <div class="seg" role="group" aria-label="Darstellung">${[["system", "Auto"], ["light", "Hell"], ["dark", "Dunkel"]].map(([v, t]) => `<button type="button" data-act="theme" data-v="${v}" aria-pressed="${theme === v}">${t}</button>`).join("")}</div>
     </section>
     <section class="card">
+      <h2>Konto und Sicherheit</h2>
+      <p>Angemeldet als <strong>${esc(Store.user)}</strong>.</p>
+      <p class="hint">Automatisch sperren, wenn du so lange nichts tust:</p>
+      <div class="seg" role="group" aria-label="Automatisch sperren nach">${LOCK_CHOICES.map(m => `<button type="button" data-act="lock-after" data-v="${m}" aria-pressed="${lockMinutes() === m}">${m} Min</button>`).join("")}</div>
+      <div class="row"><button type="button" class="btn" data-act="lock">Jetzt sperren</button></div>
+    </section>
+    <form id="pw-form" class="card" novalidate>
+      <h2>Passwort ändern</h2>
+      <input type="text" autocomplete="username" value="${esc(Store.user)}" hidden>
+      ${secretField("pw-old", "Bisheriges Passwort", "current-password")}
+      ${secretField("pw-new", "Neues Passwort (mindestens 10 Zeichen)", "new-password")}
+      ${secretField("pw-new2", "Neues Passwort wiederholen", "new-password")}
+      <button type="submit" class="btn">Passwort ändern</button>
+    </form>
+    <section class="card">
       <h2>Deine Daten</h2>
       <p>${storageText()}</p>
+      <p class="hint">Die Sicherung ist mit deinem jetzigen Passwort verschlüsselt. Merk dir, welches es war.</p>
       <div class="row"><button type="button" class="btn" data-act="backup">Sicherung herunterladen</button>
         <label class="btn file">Sicherung einlesen<input type="file" id="import" accept=".json,application/json"></label></div>
+      ${state.pendingImport ? `<form id="import-form" novalidate>
+        ${secretField("import-pw", "Passwort dieser Sicherung", "off")}
+        <div class="row"><button type="submit" class="btn primary">Einlesen</button><button type="button" class="btn quiet" data-act="import-cancel">Abbrechen</button></div>
+      </form>` : ""}
     </section>
     <a class="plan-link card" href="#krisenplan"><div><h2>Mein Krisenplan</h2><p>Ansehen und bearbeiten</p></div><span aria-hidden="true">›</span></a>
     <section class="card">
@@ -497,9 +522,9 @@
       <p>Öffne diese Seite im Browser deines Handys. iPhone: Teilen, dann «Zum Home-Bildschirm». Android: Menü, dann «Zum Startbildschirm hinzufügen».</p>
     </section>
     <section class="card">
-      <h2>Alles löschen</h2>
-      <p>Entfernt alle Einträge, Diagnosen und deinen Krisenplan.</p>
-      <div id="wipe-area"><button type="button" class="btn danger-outline" data-act="wipe-ask">Alle Daten löschen</button></div>
+      <h2>Konto löschen</h2>
+      <p>Entfernt dein Konto mit allen Einträgen, Diagnosen und deinem Krisenplan.</p>
+      <div id="wipe-area"><button type="button" class="btn danger-outline" data-act="wipe-ask">Konto und Daten löschen</button></div>
     </section>
     <p class="source">Innenwetter ist eine Begleitung. Es stellt keine Diagnosen und ersetzt keine Therapie oder ärztliche Behandlung.</p>`;
   }
@@ -518,8 +543,15 @@
       if (!err || err.code !== "declined") toast("Die Datei konnte nicht gespeichert werden.");
     }
   }
-  function backup() {
-    saveFile(`innenwetter-sicherung-${D.today()}.json`, JSON.stringify({ app: "innenwetter", version: 1, profile: P(), entries: Store.entries }, null, 1), "application/json");
+  async function backup() {
+    saveFile(`innenwetter-sicherung-${D.today()}.json`, await Store.exportBackup(), "application/json");
+  }
+  async function importBackup(text, password) {
+    const n = await Store.importData(text, password);
+    state.pendingImport = n === null ? text : null;
+    render();
+    if (n === null) $("#import-pw").focus();
+    else toast(n === 1 ? "1 Eintrag eingelesen" : n + " Einträge eingelesen");
   }
   function csv() {
     const cell = v => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
@@ -543,7 +575,8 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
   const help = $("#help");
   function openHelp() {
     const plan = P().plan, filled = PLAN.filter(([k]) => plan[k].trim());
-    $("#help-plan").innerHTML = filled.length ? filled.map(([k, t]) => `<h3>${t}</h3><p class="pre">${esc(plan[k])}</p>`).join("") : `<p>Du hast noch keinen Krisenplan.</p>`;
+    $("#help-plan").innerHTML = Store.status !== "open" ? `<p>Melde dich an, um deinen Krisenplan zu sehen. Die Nummern oben gehen immer.</p>`
+      : filled.length ? filled.map(([k, t]) => `<h3>${t}</h3><p class="pre">${esc(plan[k])}</p>`).join("") : `<p>Du hast noch keinen Krisenplan.</p>`;
     if (help.showModal) help.showModal(); else help.setAttribute("open", "");
   }
   const closeHelp = () => help.close ? help.close() : help.removeAttribute("open");
@@ -577,7 +610,7 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     let text = "";
     if (Store.error) text = Store.error;
     else if (!Store.ready && Store.slow) text = "Der Speicher antwortet noch nicht. Deine Eingabe bleibt stehen, speichern geht in einem Moment.";
-    else if (Store.ready && Store.mode === "local") text = "Deine Einträge werden nur auf diesem Gerät gespeichert.";
+    else if (Store.ready && Store.mode === "local") text = "Verschlüsselt und nur auf diesem Gerät gespeichert.";
     else if (Store.ready && Store.mode === "memory") text = "Achtung: Hier kann nichts dauerhaft gespeichert werden.";
     const b = $("#banner");
     b.textContent = text; b.hidden = !text;
@@ -602,8 +635,12 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     const el = ev.target.closest("[data-act]");
     if (!el) return;
     const act = el.dataset.act, v = el.dataset.v;
-    if (act === "help") openHelp();
-    else if (act === "help-close") closeHelp();
+    if (act === "help") return openHelp();
+    if (act === "help-close") return closeHelp();
+    if (Store.status !== "open") return;
+    if (act === "lock") Store.lock();
+    else if (act === "lock-after") { ls.set("innenwetter.lock", +v); render(); }
+    else if (act === "import-cancel") { state.pendingImport = null; render(); }
     else if (act === "mood") {
       const d = changeDraft(d => d.mood = +v);
       $$(".mood").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
@@ -633,9 +670,11 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
       state.cal = { y: d.getFullYear(), m: d.getMonth() }; render();
     } else if (act === "demo") { state.demo = makeDemo(); render(); }
     else if (act === "demo-off") { state.demo = null; render(); }
-    else if (act === "report") report();
-    else if (act === "csv") csv();
-    else if (act === "backup") backup();
+    else if (act === "report" || act === "csv") {
+      if (el.dataset.sure) { act === "report" ? report() : csv(); render(); }
+      else { el.dataset.sure = "1"; el.textContent = "Unverschlüsselt herunterladen?"; toast("Diese Datei kann jeder lesen, der sie öffnet."); }
+    }
+    else if (act === "backup") attempt(backup);
     else if (act === "toggle-diag") {
       const id = el.dataset.id, has = P().diagnoses.includes(id);
       attempt(() => Store.saveProfile({ diagnoses: has ? P().diagnoses.filter(x => x !== id) : P().diagnoses.concat(id) }), has ? "Entfernt" : "Hinzugefügt");
@@ -654,13 +693,14 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     else if (act === "theme") { ls.set("innenwetter.theme", v); applyTheme(); render(); }
     else if (act === "wipe-ask") $("#wipe-area").innerHTML = `<p><strong>Wirklich alles löschen?</strong> Das lässt sich nicht rückgängig machen.</p><div class="row"><button type="button" class="btn danger" data-act="wipe">Ja, alles löschen</button><button type="button" class="btn" data-act="wipe-no">Abbrechen</button></div>`;
     else if (act === "wipe-no") render();
-    else if (act === "wipe") attempt(async () => { await Store.wipe(); state.drafts = {}; state.forms = {}; ls.set("innenwetter.drafts", {}); render(); }, "Alle Daten gelöscht");
+    else if (act === "wipe") attempt(async () => { await Store.deleteAccount(); location.hash = ""; location.reload(); });
   });
 
   help.addEventListener("click", ev => { if (ev.target === help || ev.target.closest("a")) closeHelp(); });
 
   document.addEventListener("input", ev => {
     const t = ev.target;
+    if (Store.status !== "open" || t.hasAttribute("data-secret")) return; // Passwörter nie zwischenspeichern
     if (t.id === "note") changeDraft(d => d.note = t.value);
     else if (t.id && t.type !== "file" && t.type !== "date" && t.type !== "checkbox") state.forms[t.id] = t.value;
   });
@@ -668,22 +708,28 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     const t = ev.target;
     if (t.id === "datum" && t.value) { state.date = t.value > D.today() ? D.today() : t.value; state.justSaved = false; render(); }
     if (t.id === "import" && t.files[0]) {
-      t.files[0].text().then(text => attempt(async () => {
-        let parsed;
-        try { parsed = JSON.parse(text); } catch (e) { throw new Error("Die Datei ist keine gültige Sicherung."); }
-        const n = await Store.importData(parsed);
-        render();
-        toast(n + " Einträge eingelesen");
-      }));
+      const file = t.files[0];
+      t.value = "";
+      if (file.size > 10e6) return toast("Die Datei ist zu gross für eine Sicherung.");
+      file.text().then(text => attempt(() => importBackup(text)));
     }
   });
 
   document.addEventListener("submit", ev => {
     ev.preventDefault();
+    if (Store.status !== "open") return;
     const f = ev.target, val = id => (($("#" + id, f) || {}).value || "").trim();
-    if (f.id === "entry") {
+    const raw = id => ($("#" + id, f) || {}).value || "";
+    if (f.id === "pw-form") {
+      if (raw("pw-new") !== raw("pw-new2")) return toast("Die neuen Passwörter sind nicht gleich.");
+      const btn = $("button[type=submit]", f); btn.disabled = true; btn.classList.add("busy");
+      attempt(async () => { await Store.changePassword(raw("pw-old"), raw("pw-new")); f.reset(); }, "Passwort geändert")
+        .then(() => { btn.disabled = false; btn.classList.remove("busy"); });
+    } else if (f.id === "import-form") {
+      attempt(() => importBackup(state.pendingImport, raw("import-pw")));
+    } else if (f.id === "entry") {
       const d = draft(state.date);
-      const btn = $("#save"); btn.disabled = true; btn.textContent = "Speichert …";
+      const btn = $("#save"); btn.disabled = true; btn.classList.add("busy"); btn.textContent = "Speichert …";
       attempt(async () => { await Store.saveEntry(d); dropDraft(d.date); state.justSaved = true; }, "Gespeichert").then(() => render());
     } else if (f.id === "custom-add") {
       const name = val("custom-name");
@@ -716,6 +762,7 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
   });
 
   window.addEventListener("hashchange", () => {
+    if (Store.status !== "open") return;
     stopTimers();
     state.ground = 0; state.justSaved = false;
     if (route() !== "verlauf") state.demo = null;
@@ -729,11 +776,47 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     if (window.innerWidth === lastWidth) return;
     lastWidth = window.innerWidth;
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { if (route() === "verlauf") drawCharts(); }, 150);
+    resizeTimer = setTimeout(() => { if (Store.status === "open" && route() === "verlauf") drawCharts(); }, 150);
   });
 
+  /* ---------- Sperren ---------- */
+  Store.onLock = () => {
+    stopTimers();
+    closeHelp();
+    document.body.classList.add("locked");
+    main.innerHTML = ""; $("#help-plan").innerHTML = ""; $("#toast").textContent = "";
+    state.drafts = {}; state.forms = {}; state.pendingImport = null;
+  };
+  let lastActive = Date.now();
+  const idle = () => Date.now() - lastActive > lockMinutes() * 60000;
+  function checkIdle() {
+    if (Store.status !== "open") return;
+    if (timers.size) lastActive = Date.now(); // eine laufende Übung zählt als Aktivität
+    else if (idle()) Store.lock();
+  }
+  // Erst prüfen, dann zählen: so öffnet die erste Berührung nach einer langen Pause nichts.
+  ["pointerdown", "keydown", "input", "wheel", "touchstart", "pointermove"].forEach(type => window.addEventListener(type, () => {
+    checkIdle();
+    lastActive = Date.now();
+  }, { capture: true, passive: true }));
+  setInterval(checkIdle, 5000);
+  document.addEventListener("visibilitychange", checkIdle);
+  window.addEventListener("pageshow", ev => { if (ev.persisted && Store.status === "open") Store.lock(); });
+
   // Neue Daten vom Speicher: Ansicht auffrischen, ohne Getipptes oder laufende Übungen zu stören.
+  let wasOpen = false;
   Store.onChange(() => {
+    if (Store.status !== "open") { wasOpen = false; document.body.classList.add("locked"); Auth.render(); return; }
+    if (!wasOpen) {
+      wasOpen = true;
+      lastActive = Date.now();
+      state.drafts = Store.drafts;
+      Auth.close();
+      document.body.classList.remove("locked");
+      render();
+      window.scrollTo({ top: 0 });
+      return;
+    }
     const d = state.drafts[state.date], stored = Store.entries[state.date];
     if (d && stored && !d.updated) {
       for (const k of Object.keys(stored)) if (d[k] === null || d[k] === "" || (Array.isArray(d[k]) && !d[k].length) || d[k] === undefined) d[k] = clone(stored[k]);
@@ -748,14 +831,8 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     render();
   });
 
-  function start(saved) {
-    state.drafts = ls.get("innenwetter.drafts") || {};
-    if (saved && saved.drafts) { Object.assign(state.drafts, saved.drafts); Object.assign(state.forms, saved.forms); state.date = saved.date || state.date; }
-    applyTheme();
-    render();
-    Store.init();
-  }
-  const hot = window.claude && window.claude.hot;
-  if (hot && hot.snapshot) hot.snapshot(() => ({ drafts: state.drafts, forms: state.forms, date: state.date }));
-  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+  applyTheme();
+  // Die öffentliche Seite nicht in fremden Seiten anzeigen (Schutz vor Klick-Fallen).
+  if (window.top !== window.self && location.hostname.endsWith(".github.io")) { Store.status = "framed"; Auth.render(); }
+  else Store.init();
 })();

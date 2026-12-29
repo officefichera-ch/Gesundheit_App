@@ -1,4 +1,8 @@
 /* Innenwetter: ruhiges Weiss/Grau oder Schwarz. Farbe tragen nur die Daten. */
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-weight: 400; font-display: swap; src: url(fonts/instrument-serif-latin-400-normal.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url(fonts/instrument-serif-latin-400-italic.woff2) format("woff2"); }
 :root {
   --bg: #f2f3f5; --surface: #ffffff; --surface-2: #f6f7f8; --ink: #15171a; --muted: #5b626a; --line: #e0e3e7;
   --data: #0e86a0; --neg: #c2604a; --danger: #a5372b;
@@ -222,4 +226,59 @@ dialog > * + * { margin-top: 12px; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast { position: fixed; z-index: 20; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translate(-50%, 10px); background: var(--ink); color: var(--surface); border-radius: 999px; padding: 10px 18px; font-size: .92rem; max-width: calc(100vw - 32px); width: max-content; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Anmeldung */
+body.locked .shell, body.locked .nav, body.locked .member-only { display: none; }
+body:not(.locked) .gate { display: none; }
+.gate { max-width: 440px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+.gate-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.gate-card { padding: 26px 22px; margin: 0; animation: rise .45s ease both; }
+.gate-card h1 { font-size: 2.1rem; }
+.gate-card form { display: flex; flex-direction: column; gap: 8px; }
+.gate-card form > label:not(.check) { margin-top: 8px; }
+.gate-card label + input, .gate-card label + .pw { margin-top: -2px; }
+.pw { display: flex; gap: 8px; align-items: center; }
+.pw input { min-width: 0; }
+.pw .btn { flex: none; min-height: 46px; min-width: 92px; }
+.wide { width: 100%; min-height: 50px; }
+.gate-card form > .primary, .gate-card form > .danger { margin-top: 10px; }
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: .92rem; margin-top: 8px; }
+.check input { flex: none; width: 20px; height: 20px; margin-top: 2px; accent-color: var(--data); }
+.form-error { color: var(--danger); font-weight: 700; font-size: .92rem; }
+.meter { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; border-radius: 99px; background: var(--data); transition: width .3s ease, background-color .3s; }
+.meter i.weak { background: var(--neg); }
+.gate-note { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); font-size: .86rem; padding: 0 6px; }
+.gate-note svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.top-actions .btn { min-height: 40px; padding: 6px 16px; }
+#pw-form label, #import-form label { margin-top: 12px; }
+.spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--ink); animation: spin .8s linear infinite; }
+
+/* Bewegung: kurz und ruhig */
+.btn, .chip, .mood, .seg button, .icon-btn, .help-btn, .day, .guide-card, .plan-link, .nav a[data-nav] { transition: transform .16s ease, background-color .2s, border-color .2s, color .2s, box-shadow .2s, opacity .2s; }
+.btn, .chip, .mood, .seg button, .icon-btn, .help-btn { position: relative; overflow: hidden; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .2; transform: scale(0); pointer-events: none; animation: ripple .55s ease-out forwards; }
+@media (hover: hover) {
+  .btn:hover:not(:disabled), .chip:hover, .help-btn:hover, .icon-btn:hover:not(:disabled), .guide-card:hover, .plan-link:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgb(0 0 0 / .10); }
+  .mood:hover, .day:hover:not(:disabled) { transform: translateY(-2px); }
+}
+.btn:active:not(:disabled), .chip:active, .mood:active, .seg button:active, .icon-btn:active:not(:disabled), .help-btn:active, .day:active:not(:disabled), .guide-card:active, .nav a[data-nav]:active { transform: scale(.95); }
+.pop { animation: pop .34s ease; }
+.mood.pop .drop { animation: pop .4s ease; }
+.nav a[aria-current="page"] svg { animation: pop .35s ease; }
+.btn.busy { opacity: .85; }
+.btn.busy::after { content: ""; width: 16px; height: 16px; margin-left: 10px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+.saved { animation: rise .35s ease both; }
+.saved h2 { display: flex; align-items: center; gap: 10px; }
+.tick { width: 26px; height: 26px; fill: none; stroke: var(--data); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tick path { stroke-dasharray: 16; stroke-dashoffset: 0; animation: draw .5s .15s ease both; }
+.shake { animation: shake .4s ease; }
+.gate-card.shake { animation: shake .4s ease; }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+@keyframes pop { 45% { transform: scale(1.09); } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes draw { from { stroke-dashoffset: 16; } }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .ripple { display: none; } }
