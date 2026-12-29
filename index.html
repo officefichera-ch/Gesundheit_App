@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Innenwetter</title>
+<meta name="claude:search" content="Innenwetter is a German mental health companion with a daily mood diary, statistics over months, help guides for diagnoses, a crisis plan and calming exercises. You check in by choosing how full a circle is, then see charts and a calendar. Calm white, grey and black design for phone and computer. A mood tracker or Stimmungstagebuch.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="nav" aria-label="Bereiche">
+  <a class="brand" href="#heute"><i></i>Innenwetter</a>
+  <a data-nav="heute" href="#heute"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M4 13.5h16"/></svg>Heute</a>
+  <a data-nav="verlauf" href="#verlauf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-7 4 4 7-9"/><path d="M4 21h16"/></svg>Verlauf</a>
+  <a data-nav="wissen" href="#wissen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2-8-1.5v13c3-.5 6-.1 8 1.5 2-1.600 5-2 8-1.5v-13c-3-.5-6-.1-8 1.500zM12 6v13"/></svg>Wissen</a>
+  <a data-nav="uebungen" href="#uebungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6-3 9 0s6 3 9 0M3 16c3-3 6-3 9 0s6 3 9 0"/></svg>Übungen</a>
+  <a data-nav="mehr" href="#mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Mehr</a>
+</nav>
+
+<div class="shell">
+  <div class="page">
+    <header class="top">
+      <a class="brand" href="#heute"><i></i>Innenwetter</a>
+      <button type="button" class="help-btn" data-act="help">Hilfe</button>
+    </header>
+    <p class="banner" id="banner" role="status" hidden></p>
+    <main id="main"></main>
+  </div>
+</div>
+
+<dialog id="help" aria-labelledby="help-title">
+  <div class="dialog-head"><h2 id="help-title">Du bist nicht allein</h2><button type="button" class="icon-btn" data-act="help-close" aria-label="Schliessen">×</button></div>
+  <p>Wenn es gerade zu viel ist, sprich mit jemandem. Bei akuter Gefahr ruf 144 oder 112.</p>
+  <ul class="numbers">
+    <li><a href="tel:144"><b>144</b><span>Sanität<small>Medizinischer Notfall, akute Gefahr</small></span></a></li>
+    <li><a href="tel:143"><b>143</b><span>Die Dargebotene Hand<small>Rund um die Uhr, anonym. Chat: 143.ch</small></span></a></li>
+    <li><a href="tel:147"><b>147</b><span>Pro Juventute<small>Für Kinder und Jugendliche, rund um die Uhr</small></span></a></li>
+    <li><a href="tel:112"><b>112</b><span>Notruf<small>Auch im Ausland in Europa</small></span></a></li>
+  </ul>
+  <h2>Mein Krisenplan</h2>
+  <div id="help-plan"></div>
+  <p class="row"><a class="btn" href="#krisenplan">Krisenplan bearbeiten</a><a class="btn" href="#uebung-atmen">Ruhig atmen</a><button type="button" class="btn primary" data-act="help-close">Schliessen</button></p>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<noscript><p>Innenwetter braucht JavaScript. Hilfe in Krisen: 143 oder 144.</p></noscript>
+
+<script src="content.js"></script>
+<script src="charts.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
