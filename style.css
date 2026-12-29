@@ -179,6 +179,28 @@ th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line
 .empty .row { justify-content: center; }
 .empty-drops { display: flex; justify-content: center; gap: 10px; }
 
+/* Befinden-Check */
+.check { border-width: 1.5px; --state: var(--data); }
+.check-watch { --state: var(--neg); }
+.check-talk { --state: var(--danger); }
+.check-few { --state: var(--muted); }
+.check-ok, .check-watch, .check-talk { border-color: var(--state); }
+.check h2 { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; }
+.check h2 i { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--state); color: var(--state); display: grid; place-items: center; font-style: normal; font-size: .95rem; }
+.check > p { max-width: 68ch; }
+.signals { list-style: none; }
+.signals li { padding: 10px 0; border-top: 1px solid var(--line); }
+.signals span { display: block; color: var(--muted); font-size: .92rem; }
+.check h3 { margin-top: 18px; }
+.weeks { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 4px; max-width: 620px; }
+@media (min-width: 720px) { .weeks { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
+.weeks li { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.weeks .drop { --s: 30px; }
+.weeks .flag .drop { outline: 2px solid var(--danger); outline-offset: 2px; }
+.weeks small { color: var(--muted); font-size: .7rem; }
+.check summary { cursor: pointer; font-weight: 700; font-size: .92rem; padding: 4px 0; }
+.check details ul { padding-left: 20px; color: var(--muted); font-size: .9rem; }
+
 /* Wissen und Übungen */
 .guides { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 14px; }
 .guide-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; text-decoration: none; }

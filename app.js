@@ -19,6 +19,7 @@
     demo: null,
     table: false,
     justSaved: false,
+    rulesOpen: false,
     pendingImport: null,        // Sicherung, die noch auf ihr Passwort wartet
     step: 0, ground: 0
   };
@@ -208,6 +209,7 @@
 
     main.innerHTML = head + `
     ${state.demo ? `<div class="notice demo"><span><strong>Beispieldaten.</strong> Nichts davon gehört dir oder wird gespeichert.</span><button type="button" class="btn small" data-act="demo-off">Beispiel beenden</button></div>` : ""}
+    ${checkCard(entries)}
     <div class="seg range" role="group" aria-label="Zeitraum">
       ${[[30, "30 Tage"], [90, "3 Monate"], [365, "12 Monate"]].map(([v, t]) => `<button type="button" data-act="range" data-v="${v}" aria-pressed="${n === v}">${t}</button>`).join("")}
     </div>
@@ -261,6 +263,43 @@
       <div class="row"><button type="button" class="btn" data-act="report">Bericht herunterladen</button><button type="button" class="btn" data-act="csv">Als Tabelle (CSV)</button></div>
     </section>`}`;
     drawCharts();
+  }
+
+  /* ---------- Befinden-Check ---------- */
+  const CHECK = {
+    ok: ["Keine Warnzeichen in deinen Einträgen", "Nach deinen Angaben sehen die letzten zwei Wochen stabil aus."],
+    watch: ["Ein paar Dinge zum Beobachten", "Das muss nichts Schlimmes sein. Schau in den nächsten Tagen bewusst hin und sprich beim nächsten Termin darüber."],
+    talk: ["Sprich mit einer Fachperson", "Deine Einträge zeigen Muster, die eine Abklärung wert sind. Das ist keine Diagnose."],
+    few: ["Noch zu wenig Einträge", "Ab 7 Einträgen in 14 Tagen bekommst du eine Einschätzung."]
+  };
+  const TREND = { up: "eher besser als", same: "etwa gleich wie", down: "eher tiefer als" };
+
+  function checkCard(entries) {
+    const r = Insights.assess(entries, D.today());
+    const [title, text] = CHECK[r.level];
+    const bipolar = !state.demo && P().diagnoses.includes("bipolar") && r.signals.some(s => s.id === "high" || s.id === "somehigh");
+    return `<section class="card check check-${r.level}" id="check">
+      <p class="kicker">Befinden-Check · letzte 14 Tage${state.demo ? " · Beispiel" : ""}</p>
+      <h2><i aria-hidden="true">${r.level === "ok" ? "✓" : r.level === "few" ? "…" : "!"}</i>${title}</h2>
+      <p>${text}</p>
+      ${r.level === "few" ? `<p class="hint">Bisher ${r.n} von 7.</p>` : ""}
+      ${r.signals.length ? `<ul class="signals">${r.signals.map(s => `<li><strong>${s.title}</strong><span>${s.text}</span></li>`).join("")}</ul>` : ""}
+      ${bipolar ? `<p><strong>Bei einer bipolaren Störung kann das ein Frühwarnzeichen sein.</strong> Melde dich bald bei deiner Behandlung.</p>` : ""}
+      ${r.level === "ok" ? `<p>${r.good} von ${r.n} Tagen waren okay oder besser.</p>` : ""}
+      ${r.level === "talk" ? `<p><strong>Nächster Schritt:</strong> Vereinbare einen Termin bei deiner Hausärztin, deinem Hausarzt oder einer Psychotherapie. Bist du schon in Behandlung, melde dich dort. Den Bericht weiter unten kannst du mitnehmen.</p>
+        <div class="row"><button type="button" class="btn danger" data-act="help">Hilfe jetzt</button><a class="btn" href="#krisenplan">Mein Krisenplan</a></div>` : ""}
+      ${r.trend ? `<p>Trend: <strong>${TREND[r.trend]}</strong> in den zwei Wochen davor.</p>` : ""}
+      <h3>Woche für Woche</h3>
+      <ol class="weeks">${r.weeks.map(w => `<li class="${w.flag ? "flag" : ""}" aria-label="${D.short(w.from)} bis ${D.short(w.to)}: ${w.n ? "Durchschnitt " + f1(w.avg) : "keine Einträge"}${w.flag ? ", auffällig" : ""}">${Charts.drop(w.n ? Math.round(w.avg) : null)}<small aria-hidden="true">${D.parse(w.from).getDate()}.${D.parse(w.from).getMonth() + 1}.</small></li>`).join("")}</ol>
+      <p class="hint">Je voller der Kreis, desto besser die Woche. Ein roter Ring heisst: auffällig viele schwere Tage.</p>
+      <details${state.rulesOpen ? " open" : ""}><summary>So wird geprüft</summary><ul>
+        <li>Schwere Tage: mindestens 5 und mehr als die Hälfte in 14 Tagen, oder 3 sehr schwere Tage in einer Woche.</li>
+        <li>Gute Stimmung und viel Energie bei höchstens 5 Stunden Schlaf, an 4 Tagen einer Woche.</li>
+        <li>Zum Beobachten: viel oder wenig Schlaf, hohe Anspannung, starke Schwankungen, deutlicher Abfall. Drei davon zusammen zählen wie ein starkes Zeichen.</li>
+        <li>Die Regeln sind einfache Faustregeln und nicht klinisch geprüft.</li>
+      </ul></details>
+      <p class="hint">Die App sieht nur, was du einträgst. Geht es dir schlecht, hol dir Hilfe, auch wenn hier nichts angezeigt wird.</p>
+    </section>`;
   }
 
   function calendar(entries) {
@@ -563,11 +602,14 @@
     const from = D.add(D.today(), -(state.range - 1)), list = Stats.between(Store.entries, from, D.today());
     const rows = list.map(e => `<tr><td>${D.short(e.date)}</td><td>${e.mood} ${moodLabel(e.mood)}</td><td>${sleepText(e.sleep)}</td><td>${e.stress || "–"}</td><td>${esc(e.feelings.map(f => label(C.feelings, f)).join(", "))}</td><td>${esc(e.note)}</td></tr>`).join("");
     const diag = myGuides().map(g => g.name).concat(P().custom.map(c => c.name));
+    const check = Insights.assess(Store.entries, D.today());
+    const signs = check.signals.length ? `<p><b>Befinden-Check, letzte 14 Tage (automatisch, keine Diagnose):</b></p><ul>${check.signals.map(s => `<li>${esc(s.title)}: ${esc(s.text)}</li>`).join("")}</ul>` : "";
     saveFile(`innenwetter-bericht-${D.today()}.html`, `<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Innenwetter Bericht</title>
 <style>body{font:14px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 16px;color:#111}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}td:last-child{white-space:pre-wrap}</style>
 <h1>Innenwetter: Bericht</h1><p>${D.short(from)} bis ${D.short(D.today())}${P().name ? " · " + esc(P().name) : ""}</p>
 ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
 <p><b>Einträge:</b> ${list.length} · <b>Ø Stimmung:</b> ${f1(Stats.avg(list, "mood"))} von 5 · <b>Ø Schlaf:</b> ${f1(Stats.avg(list, "sleep"))} h · <b>Ø Anspannung:</b> ${f1(Stats.avg(list, "stress"))} von 5</p>
+${signs}
 <table><tr><th>Datum</th><th>Stimmung</th><th>Schlaf</th><th>Anspannung</th><th>Gefühle</th><th>Notiz</th></tr>${rows}</table></html>`, "text/html");
   }
 
@@ -697,6 +739,9 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
   });
 
   help.addEventListener("click", ev => { if (ev.target === help || ev.target.closest("a")) closeHelp(); });
+
+  // Aufgeklappte Regeln bleiben offen, wenn die Ansicht neu gezeichnet wird.
+  document.addEventListener("toggle", ev => { if (ev.target.closest && ev.target.closest("#check")) state.rulesOpen = ev.target.open; }, true);
 
   document.addEventListener("input", ev => {
     const t = ev.target;

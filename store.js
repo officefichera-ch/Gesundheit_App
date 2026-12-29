@@ -93,15 +93,19 @@
   }
 
   /* ---------- Online-Speicher (Claude) ---------- */
-  let db = null, uid = null, profileRef = null, monthCol = null;
-  let cloudProfile = null;          // zuletzt gesehener Inhalt des Profil-Dokuments
-  const cloudMonths = new Map();    // Monat -> {days}
-  let seenProfile = false, seenMonths = false, applying = 0;
+  // Jedes Konto ist ein Dokument im privaten Bereich, seine Tage liegen darunter in "months".
+  let db = null, uid = null, root = "";
+  const cloudDocs = new Map();      // Dokumentname -> Inhalt ("profile" oder "acc-…")
+  const cloudMonths = new Map();    // Monat -> {days} des angemeldeten Kontos
+  let stopMonths = null, applying = 0;
+  const accountRef = doc => db.doc(root + "/" + doc);
+  const monthsOf = doc => db.collection(root + "/" + doc + "/months");
+  const plain = account => { const a = Object.assign({}, account); delete a.doc; return a; }; // ohne den Dokumentnamen
 
   let session = null;               // { account, key } – nur im Arbeitsspeicher
 
   const accounts = () => {
-    if (Store.mode === "cloud") return cloudProfile && cloudProfile.v === 2 ? [cloudProfile] : [];
+    if (Store.mode === "cloud") return Array.from(cloudDocs, ([doc, a]) => Object.assign({ doc }, a)).filter(a => a.v === 2);
     const list = kv.json(KEY.accounts);
     return Array.isArray(list) ? list : [];
   };
@@ -109,26 +113,31 @@
   const saveAccounts = list => kv.set(KEY.accounts, JSON.stringify(list));
 
   /* ---------- Frühere, unverschlüsselte Daten ---------- */
+  const oldCloudProfile = () => { const p = cloudDocs.get("profile"); return p && p.v !== 2 ? p : null; };
+  async function cloudLegacy() {
+    if (accounts().length) return null;
+    const entries = {};
+    (await monthsOf("profile").get()).docs.forEach(doc => {
+      for (const [dd, e] of Object.entries((doc.data() || {}).days || {})) {
+        const n = e && !e.ct && normalizeEntry(doc.id + "-" + dd, e);
+        if (n) entries[n.date] = n;
+      }
+    });
+    const old = oldCloudProfile(), local = kv.json(KEY.oldDrafts) || {};
+    if (!old && !Object.keys(entries).length && !Object.keys(local).length) return null;
+    return { entries, profile: normalizeProfile(old), drafts: local };
+  }
   function legacy() {
-    if (Store.mode === "cloud") {
-      const entries = {};
-      cloudMonths.forEach((doc, month) => {
-        for (const [dd, e] of Object.entries(doc.days || {})) {
-          const n = e && !e.ct && normalizeEntry(month + "-" + dd, e);
-          if (n) entries[n.date] = n;
-        }
-      });
-      const oldProfile = cloudProfile && cloudProfile.v !== 2 ? cloudProfile : null;
-      const local = kv.json(KEY.oldDrafts) || {};
-      if (!oldProfile && !Object.keys(entries).length && !Object.keys(local).length) return null;
-      return { entries, profile: normalizeProfile(oldProfile), drafts: local };
-    }
     const old = kv.json(KEY.oldData), drafts = kv.json(KEY.oldDrafts);
     const hasDrafts = drafts && Object.keys(drafts).length;
     if (!old && !hasDrafts) return null;
     return { entries: normalizeEntries(old && old.entries), profile: normalizeProfile(old && old.profile), drafts: hasDrafts ? drafts : {} };
   }
-  Store.legacyCount = () => { const l = legacy(); return l ? Object.keys(l.entries).length : -1; }; // -1: nichts Altes da
+  Store.legacyCount = () => { // -1: nichts Altes da
+    if (Store.mode === "cloud") return oldCloudProfile() ? 0 : -1;
+    const l = legacy();
+    return l ? Object.keys(l.entries).length : -1;
+  };
 
   /* ---------- Status ---------- */
   function idleStatus() {
@@ -147,7 +156,7 @@
   }
 
   async function writeMonth(month, patch) {
-    const ref = monthCol.doc(month);
+    const ref = monthsOf(session.account.doc).doc(month);
     return queue("m" + month, async () => {
       if (cloudMonths.has(month)) {
         try { await ref.update({ days: patch }); return; }
@@ -166,7 +175,8 @@
     const run = ++applying, key = session.key;
     const entries = {}, repair = {};
     let broken = 0;
-    const profile = cloudProfile && cloudProfile.data ? normalizeProfile(await V.open(key, cloudProfile.data, "profile:" + uid)) : emptyProfile();
+    const box = session.account.data;
+    const profile = box ? normalizeProfile(await V.open(key, box, "profile:" + uid)) : emptyProfile();
     for (const [month, doc] of Array.from(cloudMonths)) {
       for (const [dd, value] of Object.entries(doc.days || {})) {
         if (!value) continue;
@@ -186,17 +196,40 @@
     for (const [month, patch] of Object.entries(repair)) writeMonth(month, patch).catch(() => {});
   }
 
-  async function cloudChanged() {
-    if (!seenProfile || !seenMonths) return;
+  // Neue Daten vom Server, während jemand angemeldet ist.
+  async function refresh() {
+    try { await applyCloud(); } catch (err) { return Store.lock(); }
+    Store.emit();
+  }
+  function accountsChanged() {
     Store.slow = false;
     if (session && Store.status !== "open") return; // Anmeldung läuft gerade
     if (session) {
-      // Konto auf einem anderen Gerät gelöscht oder neu angelegt: sofort sperren.
-      if (!cloudProfile || cloudProfile.id !== session.account.id) return Store.lock();
-      session.account = cloudProfile;
-      try { await applyCloud(); } catch (err) { return Store.lock(); }
-    } else idleStatus();
+      // Konto auf einem anderen Gerät gelöscht: sofort abmelden.
+      const current = cloudDocs.get(session.account.doc);
+      if (!current || current.id !== session.account.id) return Store.lock();
+      session.account = Object.assign({ doc: session.account.doc }, current);
+      return refresh();
+    }
+    idleStatus();
     Store.emit();
+  }
+  function takeMonths(snap) {
+    cloudMonths.clear();
+    snap.docs.forEach(doc => cloudMonths.set(doc.id, clone(doc.data() || {})));
+  }
+  const storageError = err => { Store.error = "Der Speicher ist gerade nicht erreichbar. Lade die Seite später neu."; Store.emit(); console.warn(err && err.code); };
+  function watchMonths() {
+    stopWatching();
+    stopMonths = monthsOf(session.account.doc).onSnapshot(snap => {
+      if (snap.metadata.fromCache || !session || Store.status !== "open") return;
+      takeMonths(snap);
+      refresh();
+    }, storageError);
+  }
+  function stopWatching() {
+    if (stopMonths) stopMonths();
+    stopMonths = null;
   }
 
   async function startCloud() {
@@ -205,24 +238,13 @@
     uid = db && userCap ? await userCap.id() : null;
     if (!db || !uid) { startLocal(); return; }
     Store.mode = "cloud";
-    const root = "data/users/" + uid;
-    profileRef = db.doc(root + "/profile");
-    monthCol = db.collection(root + "/profile/months");
-    const fail = err => { Store.error = "Der Speicher ist gerade nicht erreichbar. Lade die Seite später neu."; Store.emit(); console.warn(err && err.code); };
-
-    profileRef.onSnapshot(snap => {
+    root = "data/users/" + uid;
+    db.collection(root).onSnapshot(snap => {
       if (snap.metadata.fromCache) return;
-      cloudProfile = snap.exists ? clone(snap.data()) : null;
-      seenProfile = true;
-      cloudChanged();
-    }, fail);
-    monthCol.onSnapshot(q => {
-      if (q.metadata.fromCache) return;
-      cloudMonths.clear();
-      q.docs.forEach(doc => cloudMonths.set(doc.id, clone(doc.data() || {})));
-      seenMonths = true;
-      cloudChanged();
-    }, fail);
+      cloudDocs.clear();
+      snap.docs.forEach(doc => cloudDocs.set(doc.id, clone(doc.data() || {})));
+      accountsChanged();
+    }, storageError);
   }
 
   function startLocal() {
@@ -275,30 +297,34 @@
     if (name.length < 2 || name.length > 30) throw new Error("Der Benutzername braucht 2 bis 30 Zeichen.");
     const weak = Store.checkPassword(password, name);
     if (weak) throw new Error(weak);
-    if (Store.mode === "cloud" && accounts().length) throw new Error("Für dein Claude-Konto gibt es schon ein Tagebuch. Melde dich an.");
-    if (findAccount(name)) throw new Error("Diesen Benutzernamen gibt es auf diesem Gerät schon.");
+    if (findAccount(name)) throw new Error("Diesen Benutzernamen gibt es schon.");
 
     const { header, key } = await V.create(password);
-    const old = (takeOver || Store.mode === "cloud") ? legacy() : null;
+    const old = Store.mode === "cloud" ? await cloudLegacy() : takeOver ? legacy() : null;
     const data = old || { entries: {}, profile: emptyProfile(), drafts: {} };
     const account = Object.assign({ v: 2, id: V.id(), name }, header);
 
     if (Store.mode === "cloud") {
       const months = await sealDays(key, data.entries);
       account.data = await V.seal(key, data.profile, "profile:" + uid);
-      const stale = Array.from(cloudMonths.keys()).filter(m => !months[m]);
-      session = { account, key };
+      // Alte Klartext-Daten liegen unter "profile" und werden dort ersetzt; sonst ein neues Dokument.
+      const doc = old ? "profile" : "acc-" + account.id;
+      const stale = old ? (await monthsOf(doc).get()).docs.map(d => d.id).filter(m => !months[m]) : [];
+      session = { account: Object.assign({ doc }, account), key };
       try {
         // Zuerst das Konto (mit dem verpackten Schlüssel), dann die Tage: so geht bei Abbruch nichts verloren.
-        await queue("profile", () => profileRef.set(clone(account)));
-        cloudProfile = clone(account);
-        for (const [month, days] of Object.entries(months)) await queue("m" + month, () => monthCol.doc(month).set({ days }));
-        for (const month of stale) await queue("m" + month, () => monthCol.doc(month).delete());
+        await queue("profile", () => accountRef(doc).set(clone(account)));
+        cloudDocs.set(doc, clone(account));
+        for (const [month, days] of Object.entries(months)) await queue("m" + month, () => monthsOf(doc).doc(month).set({ days }));
+        for (const month of stale) await queue("m" + month, () => monthsOf(doc).doc(month).delete());
       } catch (err) {
         session = null;
         idleStatus();
         throw err;
       }
+      account.doc = doc;
+      cloudMonths.clear();
+      for (const [month, days] of Object.entries(months)) cloudMonths.set(month, { days });
     } else {
       const vault = await V.seal(key, { entries: data.entries, profile: data.profile }, "vault:" + account.id);
       kv.set(KEY.vault(account.id), JSON.stringify(vault));
@@ -307,6 +333,7 @@
     }
     if (old) { kv.del(KEY.oldData); kv.del(KEY.oldDrafts); } // Klartext entfernen
     open(account, key, data);
+    if (Store.mode === "cloud") watchMonths();
   };
 
   Store.login = async function (name, password) {
@@ -317,9 +344,11 @@
     try { key = await V.unlock(account, password); } catch (err) { throw new Error(wrong); }
     if (Store.mode === "cloud") {
       session = { account, key };
-      try { await applyCloud(); } catch (err) { session = null; throw new Error("Deine Daten lassen sich nicht entschlüsseln."); }
+      try { takeMonths(await monthsOf(account.doc).get()); await applyCloud(); }
+      catch (err) { session = null; throw new Error("Deine Daten lassen sich nicht laden oder entschlüsseln."); }
       kv.del(KEY.oldDrafts);
       open(account, key, { entries: Store.entries, profile: Store.profile, drafts: await readDrafts(account, key) });
+      watchMonths();
     } else {
       let data = {};
       const box = kv.json(KEY.vault(account.id));
@@ -343,17 +372,17 @@
     try { header = await V.rewrap(session.account, oldPassword, newPassword); }
     catch (err) { throw new Error("Das bisherige Passwort ist falsch."); }
     const account = Object.assign({}, session.account, header);
-    if (Store.mode === "cloud") await queue("profile", () => profileRef.set(clone(account)));
+    if (Store.mode === "cloud") await queue("profile", () => accountRef(account.doc).set(plain(account)));
     else saveAccounts(accounts().map(a => a.id === account.id ? account : a));
     session.account = account;
   };
 
   async function remove(account) {
     if (Store.mode === "cloud") {
-      for (const month of Array.from(cloudMonths.keys())) await queue("m" + month, () => monthCol.doc(month).delete());
-      cloudMonths.clear();
-      await queue("profile", () => profileRef.delete());
-      cloudProfile = null;
+      const months = (await monthsOf(account.doc).get()).docs.map(d => d.id);
+      for (const month of months) await queue("m" + month, () => monthsOf(account.doc).doc(month).delete());
+      await queue("profile", () => accountRef(account.doc).delete());
+      cloudDocs.delete(account.doc);
     } else {
       saveAccounts(accounts().filter(a => a.id !== account.id));
       kv.del(KEY.vault(account.id));
@@ -364,6 +393,7 @@
   Store.deleteAccount = async function () {
     requireReady();
     const account = session.account;
+    stopWatching();
     session = null;
     clearTimeout(draftTimer);
     try { await remove(account); }
@@ -418,7 +448,7 @@
       const s = session;
       await queue("profile", async () => {
         const account = Object.assign({}, s.account, { data: await V.seal(s.key, Store.profile, "profile:" + uid) });
-        await profileRef.set(clone(account));
+        await accountRef(account.doc).set(plain(account));
         s.account = account;
       });
     } else await persistLocal();
@@ -455,6 +485,8 @@
   // Ohne Neuladen der Seite: das klappt auch dort, wo Neuladen nicht erlaubt ist.
   function signOut() {
     if (Store.onLock) Store.onLock();
+    stopWatching();
+    cloudMonths.clear();
     session = null;
     clearTimeout(draftTimer);
     draftTimer = null;

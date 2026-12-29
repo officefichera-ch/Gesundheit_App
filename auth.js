@@ -30,14 +30,14 @@
         <button type="button" class="btn quiet wide" data-auth="view" data-view="login">Zurück</button>
       </form>`;
 
-    const tabs = !cloud ? `<div class="seg" role="group" aria-label="Anmelden oder neues Konto">
+    const tabs = `<div class="seg" role="group" aria-label="Anmelden oder registrieren">
         <button type="button" data-auth="view" data-view="login" aria-pressed="${view === "login"}">Anmelden</button>
-        <button type="button" data-auth="view" data-view="register" aria-pressed="${view === "register"}">Neues Konto</button></div>` : "";
+        <button type="button" data-auth="view" data-view="register" aria-pressed="${view === "register"}">Registrieren</button></div>`;
 
     if (view === "login") return `
       <h1>Schön, dass du <em>da bist</em></h1>
       ${tabs}
-      ${s === "new" ? `<p class="hint">In diesem Browser gibt es noch kein Konto. Wähle zuerst «Neues Konto». Jedes Gerät und jeder Browser hat eigene Konten.</p>` : ""}
+      ${s === "new" ? `<p class="hint">Es gibt hier noch kein Konto. Wähle zuerst «Registrieren».${cloud ? "" : " Jedes Gerät und jeder Browser hat eigene Konten."}</p>` : ""}
       <form id="login-form" novalidate>
         ${userField("login-user")}
         ${secret("login-pw", "Passwort", "current-password")}
@@ -61,7 +61,7 @@
         <label class="check"><input type="checkbox" id="reg-ack"> <span>Ich weiss: Vergesse ich mein Passwort, sind meine Einträge verloren.</span></label>
         ${take}
         ${error}
-        <button type="submit" class="btn primary wide">Konto erstellen</button>
+        <button type="submit" class="btn primary wide">Registrieren</button>
       </form>`;
   }
 

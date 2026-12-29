@@ -4,9 +4,10 @@ A mental health diary and guide. The app itself is in German.
 
 ## Features
 
-- **Login:** username and password; the diary is encrypted
+- **Login and registration:** username and password; each account has its own encrypted diary
 - **Heute:** daily mood, feelings, energy, stress, sleep and a diary note
-- **Verlauf:** statistics over months, calendar, what helps you
+- **Verlauf:** statistics over months, calendar, what helps you, and a well-being check of the
+  last 14 days that points out possible warning signs (rules of thumb, **not** a diagnosis)
 - **Wissen:** guides for common diagnoses, your own diagnoses, a crisis plan
 - **Übungen:** breathing, grounding, timers and more
 - Light and dark design, works on phone and computer
@@ -58,6 +59,7 @@ Never commit a backup or export file to this repository.
 | `app.js` | screens and controls |
 | `fx.js` | button effects |
 | `charts.js` | statistics and charts |
+| `insights.js` | rules of the well-being check |
 | `content.js` | diagnosis guides and exercises |
 | `fonts/` | Atkinson Hyperlegible and Instrument Serif (SIL Open Font License) |
 
