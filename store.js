@@ -366,7 +366,8 @@
     const account = session.account;
     session = null;
     clearTimeout(draftTimer);
-    await remove(account);
+    try { await remove(account); }
+    finally { signOut(); }
   };
   // Passwort vergessen: Konto ohne Passwort löschen. Die Daten sind danach weg, niemand kann sie lesen.
   Store.forget = async function (name) {
@@ -450,22 +451,27 @@
     draftTimer = setTimeout(writeDrafts, 250);
   };
 
-  // Sperren: Offenes sichern, Schlüssel vergessen und die Seite neu laden.
+  // Schlüssel und entschlüsselte Daten vergessen und den Anmeldebildschirm zeigen.
+  // Ohne Neuladen der Seite: das klappt auch dort, wo Neuladen nicht erlaubt ist.
+  function signOut() {
+    if (Store.onLock) Store.onLock();
+    session = null;
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    Store.entries = {}; Store.profile = emptyProfile(); Store.drafts = {};
+    Store.ready = false; Store.user = ""; Store.error = "";
+    idleStatus();
+    Store.emit();
+  }
   let locking = false;
   Store.lock = async function () {
-    if (locking) return;
+    if (locking || !session) return;
     locking = true;
-    if (Store.onLock) Store.onLock();
+    if (Store.onLock) Store.onLock(); // sofort leeren, dann Offenes sichern
     try { if (draftTimer) await writeDrafts(); await Promise.all(Object.values(queues).map(p => p.catch(() => {}))); }
     catch (err) {}
-    session = null;
-    Store.entries = {}; Store.profile = emptyProfile(); Store.drafts = {};
-    Store.ready = false; Store.user = "";
-    idleStatus();
-    // Ohne Gerätespeicher würde Neuladen alles löschen: dann nur sperren.
-    if (Store.mode === "memory") { locking = false; Store.emit(); return; }
-    location.reload();
-    setTimeout(() => { locking = false; Store.emit(); }, 1500); // falls Neuladen blockiert ist
+    signOut();
+    locking = false;
   };
 
   /* ---------- Sicherung ---------- */

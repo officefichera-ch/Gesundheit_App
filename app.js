@@ -493,9 +493,9 @@
     <section class="card">
       <h2>Konto und Sicherheit</h2>
       <p>Angemeldet als <strong>${esc(Store.user)}</strong>.</p>
-      <p class="hint">Automatisch sperren, wenn du so lange nichts tust:</p>
-      <div class="seg" role="group" aria-label="Automatisch sperren nach">${LOCK_CHOICES.map(m => `<button type="button" data-act="lock-after" data-v="${m}" aria-pressed="${lockMinutes() === m}">${m} Min</button>`).join("")}</div>
-      <div class="row"><button type="button" class="btn" data-act="lock">Jetzt sperren</button></div>
+      <p class="hint">Automatisch abmelden, wenn du so lange nichts tust:</p>
+      <div class="seg" role="group" aria-label="Automatisch abmelden nach">${LOCK_CHOICES.map(m => `<button type="button" data-act="lock-after" data-v="${m}" aria-pressed="${lockMinutes() === m}">${m} Min</button>`).join("")}</div>
+      <div class="row"><button type="button" class="btn" data-act="lock">Abmelden</button></div>
     </section>
     <form id="pw-form" class="card" novalidate>
       <h2>Passwort ändern</h2>
@@ -693,7 +693,7 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
     else if (act === "theme") { ls.set("innenwetter.theme", v); applyTheme(); render(); }
     else if (act === "wipe-ask") $("#wipe-area").innerHTML = `<p><strong>Wirklich alles löschen?</strong> Das lässt sich nicht rückgängig machen.</p><div class="row"><button type="button" class="btn danger" data-act="wipe">Ja, alles löschen</button><button type="button" class="btn" data-act="wipe-no">Abbrechen</button></div>`;
     else if (act === "wipe-no") render();
-    else if (act === "wipe") attempt(async () => { await Store.deleteAccount(); location.hash = ""; location.reload(); });
+    else if (act === "wipe") attempt(() => Store.deleteAccount(), "Konto gelöscht");
   });
 
   help.addEventListener("click", ev => { if (ev.target === help || ev.target.closest("a")) closeHelp(); });
@@ -806,7 +806,12 @@ ${diag.length ? `<p><b>Diagnosen:</b> ${esc(diag.join(", "))}</p>` : ""}
   // Neue Daten vom Speicher: Ansicht auffrischen, ohne Getipptes oder laufende Übungen zu stören.
   let wasOpen = false;
   Store.onChange(() => {
-    if (Store.status !== "open") { wasOpen = false; document.body.classList.add("locked"); Auth.render(); return; }
+    if (Store.status !== "open") {
+      document.body.classList.add("locked");
+      Auth.render();
+      if (wasOpen) { wasOpen = false; if (location.hash) location.hash = ""; } // beim nächsten Anmelden bei «Heute» beginnen
+      return;
+    }
     if (!wasOpen) {
       wasOpen = true;
       lastActive = Date.now();

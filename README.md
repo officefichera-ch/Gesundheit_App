@@ -21,7 +21,7 @@ for example with `python3 -m http.server`. There is no build step.
 - Diary, diagnoses, crisis plan and drafts are encrypted with AES-256-GCM before they are saved.
 - A random data key does the encryption. It is wrapped with a key made from your password
   (PBKDF2-SHA256, 600 000 iterations, random salt). The password is never stored or sent.
-- The key lives only in memory. The app locks after a reload, with the **Sperren** button,
+- The key lives only in memory. You are logged out after a reload, with the **Abmelden** button,
   or after 5, 15 or 30 minutes without activity.
 - Backups are encrypted. The CSV export and the report are **not**: they are meant to be read.
 - A Content Security Policy blocks inline scripts and all connections to other servers.
@@ -33,7 +33,7 @@ for example with `python3 -m http.server`. There is no build step.
 - A forgotten password: nobody can recover the entries.
 - Malware, keyloggers or browser extensions that read the screen or keyboard.
 - Someone guessing a weak password after copying the browser's storage.
-- Someone with your unlocked device: they cannot read a locked diary, but they can delete it.
+- Someone with your unlocked device: they cannot read the diary while you are logged out, but they can delete it.
 - Changed code: whoever can push to this repository (or to another GitHub Pages site of the
   same account, which shares the browser storage) could attack the app. Protect the GitHub
   account with two-factor authentication.
